@@ -497,6 +497,9 @@ bool osd_buttons_update(uint8_t make_code, bool state)
 	return CTRL;
 }
 
+extern volatile bool noflicker_mode;
+void set_v_buf_buffering_mode(bool);
+
 void special_keys_update(uint8_t make_code, bool state)
 {
 	static bool PAUSE = false;
@@ -513,6 +516,15 @@ void special_keys_update(uint8_t make_code, bool state)
 			PAUSE = !PAUSE; // Key press toggles pause state.
 
 		CH446Q_set(ZX_KEY_PAUSE, PAUSE);
+	}
+
+	if(make_code == PS2_KEY_F9)
+	{
+		if(state)
+		{
+			noflicker_mode = !noflicker_mode;
+			set_v_buf_buffering_mode(noflicker_mode);
+		}
 	}
 }
 
