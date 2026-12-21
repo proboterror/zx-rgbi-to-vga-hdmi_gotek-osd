@@ -7,9 +7,14 @@ bool show_v_buf[] = {false, false, false};
 
 uint8_t v_buf_in_idx = 0;
 uint8_t v_buf_out_idx = 0;
+// Last buffer get_v_buf_out() switched away from.
+static uint8_t v_buf_prev_idx = 0;
+static bool v_buf_have_prev = false;
 
 bool x3_buffering_mode = false;
 bool first_frame = true;
+
+volatile bool noflicker_mode = false;
 
 void *__not_in_flash_func(get_v_buf_out)()
 {
@@ -19,6 +24,8 @@ void *__not_in_flash_func(get_v_buf_out)()
   if (!show_v_buf[(v_buf_out_idx + 1) % 3])
   {
     show_v_buf[v_buf_out_idx] = true;
+    v_buf_prev_idx = v_buf_out_idx;
+    v_buf_have_prev = true;
     v_buf_out_idx = (v_buf_out_idx + 1) % 3;
     return v_bufs[v_buf_out_idx];
   }
@@ -26,11 +33,24 @@ void *__not_in_flash_func(get_v_buf_out)()
   if (!show_v_buf[(v_buf_out_idx + 2) % 3])
   {
     show_v_buf[v_buf_out_idx] = true;
+    v_buf_prev_idx = v_buf_out_idx;
+    v_buf_have_prev = true;
     v_buf_out_idx = (v_buf_out_idx + 2) % 3;
     return v_bufs[v_buf_out_idx];
   }
 
   return v_bufs[v_buf_out_idx];
+}
+
+void *__not_in_flash_func(get_v_buf_prev)()
+{
+  if (!noflicker_mode || !x3_buffering_mode || !v_buf_have_prev)
+    return NULL;
+
+  if (v_buf_prev_idx == v_buf_out_idx)
+    return NULL;
+
+  return v_bufs[v_buf_prev_idx];
 }
 
 void *__not_in_flash_func(get_v_buf_in)()
@@ -61,6 +81,8 @@ void *__not_in_flash_func(get_v_buf_in)()
 void set_v_buf_buffering_mode(bool buffering_mode)
 {
   x3_buffering_mode = buffering_mode;
+  // Buffering chain restarts; don't blend against a buffer from the old schedule.
+  v_buf_have_prev = false;
 }
 
 void draw_welcome_screen(video_mode_t video_mode)

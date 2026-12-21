@@ -15,6 +15,7 @@
 
 static int dma_ch1;
 static uint8_t *screen_buf;
+static uint8_t *prev_screen_buf;
 static video_mode_t video_mode;
 
 static int16_t h_visible_area;
@@ -25,6 +26,8 @@ static uint32_t *v_out_dma_buf_addr[2];
 static uint64_t sync_data[4];
 static uint64_t R64, G64, B64, Y64;
 static uint64_t palette[32];
+// 16x16 TMDS values. Index is (previous_frame_rgbi << 4) | current_frame_rgbi.
+static uint64_t blend_palette[256];
 
 static void __not_in_flash_func(memset64)(uint64_t *dst, const uint64_t data, uint32_t size)
 {
@@ -108,6 +111,36 @@ static uint tmds_encoder(uint8_t d8)
   return d_out;
 }
 
+static void rgb_from_rgbi(uint8_t c, uint8_t *R, uint8_t *G, uint8_t *B)
+{
+  uint8_t Y = (c >> 3) & 1;
+  *R = ((c >> 2) & 1) ? (Y ? 255 : 170) : 0;
+  *G = ((c >> 1) & 1) ? (Y ? 255 : 170) : 0;
+  *B = (c & 1) ? (Y ? 255 : 170) : 0;
+}
+
+static void init_blend_palette(void)
+{
+  for (int a = 0; a < 16; a++)
+  {
+    uint8_t Ra, Ga, Ba;
+    rgb_from_rgbi(a, &Ra, &Ga, &Ba);
+
+    for (int b = 0; b < 16; b++)
+    {
+      uint8_t Rb, Gb, Bb;
+      rgb_from_rgbi(b, &Rb, &Gb, &Bb);
+
+      uint64_t tmds = get_ser_diff_data(
+          tmds_encoder((uint8_t)(((uint16_t)Ra + Rb) >> 1)),
+          tmds_encoder((uint8_t)(((uint16_t)Ga + Gb) >> 1)),
+          tmds_encoder((uint8_t)(((uint16_t)Ba + Bb) >> 1)));
+
+      blend_palette[(a << 4) | b] = tmds;
+    }
+  }
+}
+
 static uint16_t __not_in_flash_func(render_i2c_osd_line)(uint16_t y, const struct display *display, uint64_t *line_buf)
 {
     uint16_t pixels = 0;
@@ -169,6 +202,8 @@ static void __not_in_flash_func(dma_handler_dvi)()
   {
     y = 0;
     screen_buf = get_v_buf_out();
+
+    prev_screen_buf = get_v_buf_prev();
   }
 
   if (y & 1)
@@ -184,7 +219,8 @@ static void __not_in_flash_func(dma_handler_dvi)()
   if (y < video_mode.v_visible_area)
   {
     // image area
-    uint8_t *scr_buf = &screen_buf[(uint16_t)(y / video_mode.div) * V_BUF_W / 2];
+    uint16_t src_off = (uint16_t)(y / video_mode.div) * (V_BUF_W / 2);
+    uint8_t *scr_buf = &screen_buf[src_off];
     uint64_t *line_buf = active_buf;
 
     const uint16_t pixels = render_i2c_osd_line((y / video_mode.div), &i2c_display, active_buf);
@@ -192,16 +228,35 @@ static void __not_in_flash_func(dma_handler_dvi)()
     line_buf += pixels << 1;
     scr_buf += pixels >> 1 ;
 
-    for (int i = h_visible_area - (pixels >> 1); i--;)
+    if (noflicker_mode && prev_screen_buf != NULL && prev_screen_buf != screen_buf)
     {
-      uint8_t c2 = *scr_buf++;
-      uint64_t *c64 = &palette[(c2 & 0xf) * 2];
-      *line_buf++ = *c64++;
-      *line_buf++ = *c64;
-      c2 >>= 4;
-      c64 = &palette[(c2 & 0xf) * 2];
-      *line_buf++ = *c64++;
-      *line_buf++ = *c64;
+      uint8_t *prev_buf = prev_screen_buf + (scr_buf - screen_buf);
+
+      for (int i = h_visible_area - (pixels >> 1); i--;)
+      {
+        uint8_t c2 = *scr_buf++;
+        uint8_t p2 = *prev_buf++;
+        uint64_t tmds = blend_palette[((p2 & 0x0f) << 4) | (c2 & 0x0f)];
+        *line_buf++ = tmds;
+        *line_buf++ = tmds ^ 0x0003ffffffffffffl;
+        tmds = blend_palette[(p2 & 0xf0) | (c2 >> 4)];
+        *line_buf++ = tmds;
+        *line_buf++ = tmds ^ 0x0003ffffffffffffl;
+      }
+    }
+    else
+    {
+      for (int i = h_visible_area - (pixels >> 1); i--;)
+      {
+        uint8_t c2 = *scr_buf++;
+        uint64_t *c64 = &palette[(c2 & 0xf) * 2];
+        *line_buf++ = *c64++;
+        *line_buf++ = *c64;
+        c2 >>= 4;
+        c64 = &palette[(c2 & 0xf) * 2];
+        *line_buf++ = *c64++;
+        *line_buf++ = *c64;
+      }
     }
 
     // horizontal sync
@@ -255,13 +310,13 @@ void start_dvi(video_mode_t v_mode)
   // palette initialization
   for (int c = 0; c < 16; c++)
   {
-    uint8_t Y = (c >> 3) & 1;
-    uint8_t R = ((c >> 2) & 1) ? (Y ? 255 : 170) : 0;
-    uint8_t G = ((c >> 1) & 1) ? (Y ? 255 : 170) : 0;
-    uint8_t B = ((c >> 0) & 1) ? (Y ? 255 : 170) : 0;
+    uint8_t R, G, B;
+    rgb_from_rgbi(c, &R, &G, &B);
     palette[c * 2] = get_ser_diff_data(tmds_encoder(R), tmds_encoder(G), tmds_encoder(B));
     palette[c * 2 + 1] = palette[c * 2] ^ 0x0003ffffffffffffl;
   }
+
+  init_blend_palette();
 
   v_out_dma_buf[0] = calloc(video_mode.whole_line * 2, sizeof(uint32_t));
   v_out_dma_buf[1] = calloc(video_mode.whole_line * 2, sizeof(uint32_t));
