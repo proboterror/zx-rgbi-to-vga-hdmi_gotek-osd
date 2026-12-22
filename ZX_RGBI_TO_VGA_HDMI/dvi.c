@@ -25,7 +25,7 @@ static uint32_t *v_out_dma_buf[2];
 static uint32_t *v_out_dma_buf_addr[2];
 static uint64_t sync_data[4];
 static uint64_t R64, G64, B64, Y64;
-static uint64_t palette[32];
+static uint64_t palette[16];
 // 16x16 TMDS values. Index is (previous_frame_rgbi << 4) | current_frame_rgbi.
 static uint64_t blend_palette[256];
 
@@ -173,11 +173,11 @@ static uint16_t __not_in_flash_func(render_i2c_osd_line)(uint16_t y, const struc
             {
                 static const uint8_t BRIGHT_WHITE = 15;
 
-                uint8_t index = ((glyph_line >> bit) & 0x01) * (BRIGHT_WHITE * 2);
-                uint64_t *c64 = &palette[index];
+                uint8_t index = ((glyph_line >> bit) & 0x01) * (BRIGHT_WHITE);
+                uint64_t tmds = palette[index];
 
-                *line_buf++ = *c64++;
-                *line_buf++ = *c64;
+                *line_buf++ = tmds;
+                *line_buf++ = tmds ^ 0x0003ffffffffffffl;
 
                 pixels++;
             }
@@ -249,13 +249,13 @@ static void __not_in_flash_func(dma_handler_dvi)()
       for (int i = h_visible_area - (pixels >> 1); i--;)
       {
         uint8_t c2 = *scr_buf++;
-        uint64_t *c64 = &palette[(c2 & 0xf) * 2];
-        *line_buf++ = *c64++;
-        *line_buf++ = *c64;
+        uint64_t tmds = palette[c2 & 0xf];
+        *line_buf++ = tmds;
+        *line_buf++ = tmds ^ 0x0003ffffffffffffl;
         c2 >>= 4;
-        c64 = &palette[(c2 & 0xf) * 2];
-        *line_buf++ = *c64++;
-        *line_buf++ = *c64;
+        tmds = palette[c2 & 0xf];
+        *line_buf++ = tmds;
+        *line_buf++ = tmds ^ 0x0003ffffffffffffl;
       }
     }
 
@@ -312,8 +312,7 @@ void start_dvi(video_mode_t v_mode)
   {
     uint8_t R, G, B;
     rgb_from_rgbi(c, &R, &G, &B);
-    palette[c * 2] = get_ser_diff_data(tmds_encoder(R), tmds_encoder(G), tmds_encoder(B));
-    palette[c * 2 + 1] = palette[c * 2] ^ 0x0003ffffffffffffl;
+    palette[c] = get_ser_diff_data(tmds_encoder(R), tmds_encoder(G), tmds_encoder(B));
   }
 
   init_blend_palette();
