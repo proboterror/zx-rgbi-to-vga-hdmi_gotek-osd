@@ -17,7 +17,7 @@ extern "C"
 
 // Default settings values for Deltagon 1.6+
 settings_t settings = {
-  .video_out_mode = DVI,
+  .video_out_mode = MODE_640x480_60Hz,
   .scanlines_mode = false,
   .x3_buffering_mode = false,
   .video_sync_mode = true,
@@ -131,12 +131,13 @@ void print_video_out_menu()
   Serial.println("");
   Serial.println("      * Video output mode *");
   Serial.println("");
-  Serial.println("  1   HDMI   640x480 (div 2)");
-  Serial.println("  2   VGA    640x480 (div 2)");
-  Serial.println("  3   VGA    800x600 (div 2)");
-  Serial.println("  4   VGA   1024x768 (div 3)");
-  Serial.println("  5   VGA  1280x1024 (div 3)");
-  Serial.println("  6   VGA  1280x1024 (div 4)");
+  Serial.println("  1   HDMI   640x480 @60Hz (div 2)");
+  Serial.println("  2   HDMI   720x576 @50Hz (div 2)");
+  Serial.println("  3   VGA    640x480 @60Hz (div 2)");
+  Serial.println("  4   VGA    800x600 @60Hz (div 2)");
+  Serial.println("  5   VGA   1024x768 @60Hz (div 3)");
+  Serial.println("  6   VGA  1280x1024 @60Hz (div 3)");
+  Serial.println("  7   VGA  1280x1024 @60Hz (div 4)");
   Serial.println("");
   Serial.println("  p   show configuration");
   Serial.println("  h   show help (this menu)");
@@ -278,28 +279,32 @@ void print_video_out_mode()
   Serial.print("  Video output mode ........... ");
   switch (settings.video_out_mode)
   {
-  case DVI:
-    Serial.println("HDMI 640x480");
+  case MODE_640x480_60Hz:
+    Serial.println("HDMI 640x480 @60Hz");
+    break;
+
+  case MODE_720x576_50Hz:
+    Serial.println("HDMI 720x576 @50Hz");
     break;
 
   case VGA640x480:
-    Serial.println("VGA 640x480");
+    Serial.println("VGA 640x480 @60Hz");
     break;
 
   case VGA800x600:
-    Serial.println("VGA 800x600");
+    Serial.println("VGA 800x600 @60Hz");
     break;
 
   case VGA1024x768:
-    Serial.println("VGA 1024x768");
+    Serial.println("VGA 1024x768 @60Hz");
     break;
 
   case VGA1280x1024_d3:
-    Serial.println("VGA 1280x1024 (div 3)");
+    Serial.println("VGA 1280x1024 @60Hz (div 3)");
     break;
 
   case VGA1280x1024_d4:
-    Serial.println("VGA 1280x1024 (div 4)");
+    Serial.println("VGA 1280x1024 @60Hz (div 4)");
     break;
 
   default:
@@ -468,7 +473,7 @@ void print_settings()
 
 void set_scanlines_mode()
 {
-  if (settings.video_out_mode != DVI)
+  if (settings.video_out_mode > VIDEO_MODE_DVI_MAX)
     set_vga_scanlines_mode(settings.scanlines_mode);
 }
 
@@ -497,7 +502,7 @@ void setup()
 
   set_scanlines_mode();
 
-  if (settings.video_out_mode == DVI)
+  if (settings.video_out_mode <= VIDEO_MODE_DVI_MAX)
   {
     start_dvi(*(vga_modes[settings.video_out_mode]));
   }
@@ -566,30 +571,35 @@ void loop()
           break;
 
         case '1':
-          settings.video_out_mode = DVI;
+          settings.video_out_mode = MODE_640x480_60Hz;
           print_video_out_mode();
           break;
 
         case '2':
-          settings.video_out_mode = VGA640x480;
+          settings.video_out_mode = MODE_720x576_50Hz;
           print_video_out_mode();
           break;
 
         case '3':
-          settings.video_out_mode = VGA800x600;
+          settings.video_out_mode = VGA640x480;
           print_video_out_mode();
           break;
 
         case '4':
-          settings.video_out_mode = VGA1024x768;
+          settings.video_out_mode = VGA800x600;
           print_video_out_mode();
           break;
 
         case '5':
+          settings.video_out_mode = VGA1024x768;
+          print_video_out_mode();
+          break;
+
+        case '6':
           settings.video_out_mode = VGA1280x1024_d3;
           print_video_out_mode();
           break;
-        case '6':
+        case '7':
           settings.video_out_mode = VGA1280x1024_d4;
           print_video_out_mode();
           break;

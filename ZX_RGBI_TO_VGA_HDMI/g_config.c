@@ -1,6 +1,6 @@
 #include "g_config.h"
 
-video_mode_t vga_640x480 = {
+video_mode_t mode_640x480_60Hz = {
     .sys_freq = 252000,
     .pixel_freq = 25175000.0,
     .h_visible_area = 640,
@@ -13,6 +13,23 @@ video_mode_t vga_640x480 = {
     .v_front_porch = 10,
     .v_sync_pulse = 2,
     .v_back_porch = 33,
+    .sync_polarity = 0b11000000, // negative
+    .div = 2,
+};
+
+video_mode_t mode_720x576_50Hz = {
+    .sys_freq = 270000,
+    .pixel_freq = 27000000.0,
+    .h_visible_area = 720,
+    .v_visible_area = 576,
+    .whole_line = 864,
+    .whole_frame = 625,
+    .h_front_porch = 12,
+    .h_sync_pulse = 64,
+    .h_back_porch = 68,
+    .v_front_porch = 5,
+    .v_sync_pulse = 5,
+    .v_back_porch = 39,
     .sync_polarity = 0b11000000, // negative
     .div = 2,
 };
@@ -85,6 +102,6 @@ video_mode_t vga_1280x1024_d4 = {
     .div = 4,
 };
 
-video_mode_t *vga_modes[] = {&vga_640x480, &vga_640x480, &vga_800x600, &vga_1024x768, &vga_1280x1024_d3, &vga_1280x1024_d4};
+video_mode_t *vga_modes[] = {&mode_640x480_60Hz, &mode_720x576_50Hz, &mode_640x480_60Hz, &vga_800x600, &vga_1024x768, &vga_1280x1024_d3, &vga_1280x1024_d4};
 
 uint8_t g_v_buf[V_BUF_SZ * 3];

@@ -23,7 +23,9 @@ enum cap_sync_mode_t
 enum video_out_mode_t
 {
   VIDEO_MODE_MIN,
-  DVI = VIDEO_MODE_MIN,
+  MODE_640x480_60Hz = VIDEO_MODE_MIN,
+  MODE_720x576_50Hz,
+  VIDEO_MODE_DVI_MAX = MODE_720x576_50Hz,
   VGA640x480,
   VGA800x600,
   VGA1024x768,
